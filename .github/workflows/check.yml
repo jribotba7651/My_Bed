@@ -43,4 +43,4 @@ jobs:
           s=s.replace("TabView {","TabView(selection: .constant(1)) {").replace('systemImage: "moon.zzz") }','systemImage: "moon.zzz") }.tag(1)')
           open(p,'w').write(s)
           PY
-          shot noche
+          shot noche; sleep 5; echo; echo fin
