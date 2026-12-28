@@ -9,7 +9,7 @@ jobs:
         with: { node-version: 22 }
       - run: brew install xcodegen
       - run: |
-          set -x
+          set +e; set -x
           (cd bridge && npm ci >/dev/null && TRANSPORT=mock API_TOKEN=k PORT=8099 nohup npx tsx src/index.ts > /tmp/b.log 2>&1 &)
           sleep 30
           H='Authorization: Bearer k'; J='Content-Type: application/json'; U=http://127.0.0.1:8099
@@ -26,7 +26,7 @@ jobs:
           shot() {
             xcodegen generate >/dev/null
             xcodebuild build -project ReverieControl.xcodeproj -scheme ReverieControl -destination "id=$UDID" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|BUILD'
-            xcrun simctl terminate $UDID $B
+            xcrun simctl terminate $UDID $B || true
             xcrun simctl install $UDID /tmp/dd/Build/Products/Debug-iphonesimulator/ReverieControl.app
             xcrun simctl spawn $UDID defaults write $B bridgeURL http://127.0.0.1:8099
             xcrun simctl spawn $UDID defaults write $B bridgeToken k
