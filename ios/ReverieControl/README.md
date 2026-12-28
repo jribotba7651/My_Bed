@@ -59,7 +59,7 @@ func testBuildCommandZeroG() {
 
 ## Fiabilidad de horarios
 
-iOS no garantiza ejecución de background BLE durante toda la noche. La app usa `BGAppRefreshTask` + notificación local silenciosa como respaldo, lo cual funciona razonablemente bien con el iPhone cargando y la app no terminada por el sistema. Para fiabilidad 100 % configura el bridge ESP32 (`../bridge/`) — la app sincronizará los horarios con él automáticamente cuando llenes la URL en Ajustes.
+iOS no garantiza ejecución de background BLE durante toda la noche. La app usa `BGAppRefreshTask` + notificación local silenciosa como respaldo, lo cual funciona razonablemente bien con el iPhone cargando y la app no terminada por el sistema. Para que sea confiable, conecta la Mac mini en Ajustes (ver `../../bridge/README.md`).
 
 ## Estructura
 
@@ -74,10 +74,9 @@ ReverieControl/
 │   ├── Schedule.swift         @Model SwiftData
 │   └── ScheduleRunner.swift   BGTaskScheduler + UNUserNotificationCenter
 ├── Bridge/
-│   └── BridgeClient.swift     HTTP cliente al bridge opcional
+│   └── BridgeClient.swift     HTTP cliente de la Mac mini
 ├── UI/                        SwiftUI views (Tab, Control, Massage, Schedule, Settings)
-├── Info.plist
-└── ReverieControl.entitlements
+└── Info.plist
 ```
 
 ## Crédito

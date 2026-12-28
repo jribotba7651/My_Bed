@@ -109,6 +109,7 @@ final class ScheduleRunner {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["reverie.next"])
         guard let next = nextScheduleDate() else { return }
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
         let content = UNMutableNotificationContent()
         content.title = "Reverie"
