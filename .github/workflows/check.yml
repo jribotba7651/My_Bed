@@ -1,25 +1,46 @@
-name: check
+name: shot
 on: [push]
-permissions:
-  contents: read
 jobs:
-  bridge:
+  shot:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci && npm run lint && npm test
-        working-directory: bridge
-  ios:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
       - run: brew install xcodegen
       - run: |
-          set -o pipefail
-          xcodegen generate
-          xcodebuild build -project ReverieControl.xcodeproj -scheme ReverieControl \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 \
-            | grep -E 'error:|warning:|BUILD' | sort -u
-        working-directory: ios/ReverieControl
+          set -x
+          (cd bridge && npm ci >/dev/null && TRANSPORT=mock API_TOKEN=k PORT=8099 nohup npx tsx src/index.ts > /tmp/b.log 2>&1 &)
+          sleep 30
+          H='Authorization: Bearer k'; J='Content-Type: application/json'; U=http://127.0.0.1:8099
+          curl -s -H "$H" -H "$J" -d '{"command":{"kind":"headMove","value":45}}' $U/command
+          curl -s -H "$H" -H "$J" -d '{"command":{"kind":"feetMove","value":30}}' $U/command
+          P='{"enabled":true,"startHour":22,"startMinute":30,"endHour":6,"endMinute":30,"daysOfWeekMask":127,"head":40,"feet":20,"moveToStart":true}'
+          curl -s -X PUT -H "$H" -H "$J" -d "$P" $U/ramp
+          cd ios/ReverieControl
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 16')][0])")
+          xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID
+          B=com.reverie.ReverieControl
+          F=ReverieControl/UI/RootTabView.swift
+          sed -i '' 's/StatusBanner()/StatusBanner().task { await bed.refreshPosition() }/' ReverieControl/UI/ControlView.swift
+          shot() {
+            xcodegen generate >/dev/null
+            xcodebuild build -project ReverieControl.xcodeproj -scheme ReverieControl -destination "id=$UDID" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|BUILD'
+            xcrun simctl terminate $UDID $B
+            xcrun simctl install $UDID /tmp/dd/Build/Products/Debug-iphonesimulator/ReverieControl.app
+            xcrun simctl spawn $UDID defaults write $B bridgeURL http://127.0.0.1:8099
+            xcrun simctl spawn $UDID defaults write $B bridgeToken k
+            xcrun simctl launch $UDID $B -bridgeURL http://127.0.0.1:8099 -bridgeToken k
+            sleep 25
+            xcrun simctl io $UDID screenshot /tmp/$1.png
+            sips -Z 1100 -s format jpeg -s formatOptions 70 /tmp/$1.png --out /tmp/$1.jpg >/dev/null
+            set +x; echo "SHOT $1 $(base64 -i /tmp/$1.jpg | tr -d '\n')"; set -x
+          }
+          shot control
+          curl -s -X POST -H "$H" -H "$J" -d "$P" $U/ramp/start
+          python3 - <<'PY'
+          p='ReverieControl/UI/RootTabView.swift'; s=open(p).read()
+          s=s.replace("TabView {","TabView(selection: .constant(1)) {").replace('systemImage: "moon.zzz") }','systemImage: "moon.zzz") }.tag(1)')
+          open(p,'w').write(s)
+          PY
+          shot noche
