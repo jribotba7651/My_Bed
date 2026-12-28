@@ -9,26 +9,13 @@ Sistema completo para controlar una cama Reverie ajustable desde iPhone con hora
 ```
 ios/ReverieControl/    App SwiftUI nativa (control manual + horarios)
 bridge/                Servicio Node.js always-on (ejecuta horarios 24/7)
-esp32/                 Config ESPHome para ESP32 BLE proxy
+esp32/                 Opcional: config ESPHome para un ESP32
 ```
 
 ## Arquitectura
 
-```
-┌──────────────┐  Bluetooth LE   ┌──────────────────┐
-│   iPhone     │ ───────────────▶│  Cama Reverie    │
-│ ReverieCtrl  │   (en casa)     └──────────────────┘
-└──────┬───────┘                          ▲
-       │ HTTP (PUT /schedules)            │ BLE
-       ▼                                  │
-┌──────────────┐    ESPHome API   ┌──────────────────┐
-│ Bridge Node  │ ────────────────▶│  ESP32 proxy     │
-│ (Pi/NAS/Mac) │                  └──────────────────┘
-└──────────────┘
-```
-
-- **Sin bridge**: la app controla directamente la cama por BLE. Horarios best-effort (depende de iOS).
-- **Con bridge**: la app sincroniza los horarios con el bridge, que dispara los comandos a la hora exacta vía ESP32, aunque tu iPhone esté apagado.
+- **Con la Mac mini:** iPhone → (Wi-Fi) → Mac mini → (Bluetooth) → cama. La Mac ejecuta la bajada nocturna y los horarios.
+- **Sin la Mac mini:** iPhone → (Bluetooth) → cama. Control manual; los horarios dependen de que iOS despierte la app.
 
 ## Setup rápido (solo iOS)
 
@@ -41,11 +28,9 @@ open ReverieControl.xcodeproj
 
 Run en tu iPhone (⌘R). Ver `ios/ReverieControl/README.md` para detalles.
 
-## Setup completo (con bridge para fiabilidad 24/7)
+## Mac mini
 
-1. **ESP32**: ver `esp32/README.md`. Flashea con ESPHome, anota la IP y la MAC de la cama.
-2. **Bridge**: ver `bridge/README.md`. Corre en Raspberry Pi/Mac mini/Synology con `systemd` o `pm2`.
-3. **iOS**: en la pestaña Ajustes, llena URL del bridge y token. Los horarios se sincronizan automáticamente.
+`./scripts/start-bridge.sh`. Ver `bridge/README.md`.
 
 ## Protocolo Reverie (resumen)
 
@@ -70,7 +55,7 @@ Comandos:
 | `0xff` | Parar motores |
 | `0x53 L` | Masaje cabeza nivel L (0-10) |
 | `0x54 L` | Masaje pies nivel L |
-| `0x40 L` | Patrón Wave nivel L (1-4) |
+| `0x41..0x44` | Patrón Wave 1-4 |
 | `0x5b 0x00` | Toggle luz inferior |
 
 Crédito: extraído de [richardhopton/smartbed-mqtt](https://github.com/richardhopton/smartbed-mqtt).

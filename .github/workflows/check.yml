@@ -1,0 +1,25 @@
+name: check
+on: [push]
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm run lint && npm test
+        working-directory: bridge
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild build -project ReverieControl.xcodeproj -scheme ReverieControl \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | grep -E 'error:|warning:|BUILD' | sort -u
+        working-directory: ios/ReverieControl

@@ -28,13 +28,13 @@ struct ScheduleListView: View {
                         Button(role: .destructive) {
                             context.delete(entry)
                             try? context.save()
-                            ScheduleRunner.shared.scheduleNextBackgroundRefresh()
+                            ScheduleRunner.shared.schedulesChanged()
                         } label: { Label("Borrar", systemImage: "trash") }
 
                         Button {
                             entry.enabled.toggle()
                             try? context.save()
-                            ScheduleRunner.shared.scheduleNextBackgroundRefresh()
+                            ScheduleRunner.shared.schedulesChanged()
                         } label: {
                             Label(entry.enabled ? "Pausar" : "Activar",
                                   systemImage: entry.enabled ? "pause" : "play")
@@ -54,8 +54,7 @@ struct ScheduleListView: View {
                 ScheduleEditView(entry: entry)
             }
             .onAppear {
-                ScheduleRunner.shared.attach(container: context.container)
-                ScheduleRunner.shared.scheduleNextBackgroundRefresh()
+                ScheduleRunner.shared.schedulesChanged()
             }
         }
     }

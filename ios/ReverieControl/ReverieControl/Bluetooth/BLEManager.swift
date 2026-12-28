@@ -5,7 +5,7 @@ import os
 
 @MainActor
 final class BLEManager: NSObject, ObservableObject {
-    nonisolated(unsafe) static let shared = BLEManager()
+    static let shared = BLEManager()
 
     enum State: Equatable {
         case poweredOff
@@ -20,6 +20,7 @@ final class BLEManager: NSObject, ObservableObject {
 
     @Published private(set) var state: State = .poweredOff
     @Published private(set) var lastError: String?
+    @Published private(set) var status: ReverieStatus?
     @Published private(set) var discoveredPeripherals: [CBPeripheral] = []
 
     private var central: CBCentralManager!
@@ -30,7 +31,7 @@ final class BLEManager: NSObject, ObservableObject {
 
     private let savedPeripheralKey = "ReverieSavedPeripheralUUID"
 
-    override private init() {
+    private override init() {
         super.init()
         central = CBCentralManager(delegate: self, queue: .main, options: [
             CBCentralManagerOptionRestoreIdentifierKey: "com.reverie.ReverieControl.central",
@@ -74,11 +75,12 @@ final class BLEManager: NSObject, ObservableObject {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         peripheral = nil
         writeCharacteristic = nil
-        state = .disconnected
+        pendingCommands.removeAll()
+        if central.state == .poweredOn { state = .ready }
     }
 
     func reconnectSavedIfNeeded() {
-        guard case .ready = state, peripheral == nil else { return }
+        guard BridgeClient.saved == nil, case .ready = state, peripheral == nil else { return }
         guard let str = UserDefaults.standard.string(forKey: savedPeripheralKey),
               let uuid = UUID(uuidString: str) else {
             startScan(); return
@@ -132,7 +134,15 @@ extension BLEManager: CBCentralManagerDelegate {
     nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
         Task { @MainActor in
             switch central.state {
-            case .poweredOn: self.state = .ready; self.reconnectSavedIfNeeded()
+            case .poweredOn:
+                if BridgeClient.saved != nil {
+                    self.disconnect()
+                } else if let restored = self.peripheral {
+                    self.connect(restored) // iOS relaunched us with a bed already known
+                } else {
+                    self.state = .ready
+                    self.reconnectSavedIfNeeded()
+                }
             case .poweredOff: self.state = .poweredOff
             case .unauthorized: self.state = .unauthorized
             case .unsupported: self.state = .unsupported
@@ -160,8 +170,10 @@ extension BLEManager: CBCentralManagerDelegate {
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         Task { @MainActor in
             self.writeCharacteristic = nil
-            self.state = .disconnected
+            self.peripheral = nil
+            self.state = .ready
             self.lastError = error?.localizedDescription
+            guard error != nil else { return } // disconnected on purpose
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             self.reconnectSavedIfNeeded()
         }
@@ -170,6 +182,7 @@ extension BLEManager: CBCentralManagerDelegate {
     nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         Task { @MainActor in
             self.lastError = error?.localizedDescription
+            self.peripheral = nil
             self.state = .ready
         }
     }
@@ -198,7 +211,18 @@ extension BLEManager: CBPeripheralDelegate {
         Task { @MainActor in
             guard let ch = service.characteristics?.first(where: { $0.uuid == ReverieProtocol.writeCharacteristicUUID }) else { return }
             self.writeCharacteristic = ch
+            if ch.properties.contains(.notify) || ch.properties.contains(.indicate) {
+                peripheral.setNotifyValue(true, for: ch)
+            }
             self.flushPending()
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let data = characteristic.value else { return }
+        Task { @MainActor in
+            self.log.debug("report \(data.map { String(format: "%02x", $0) }.joined())")
+            if let status = ReverieStatus(data) { self.status = status }
         }
     }
 

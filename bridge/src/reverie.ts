@@ -37,9 +37,16 @@ export function payloadFor(cmd: CommandKind): number[] {
     case 'motorStop': return [0xff];
     case 'massageHead': return [0x53, clamp(cmd.value, 0, 10)];
     case 'massageFoot': return [0x54, clamp(cmd.value, 0, 10)];
-    case 'massageWave': return [0x40, clamp(cmd.value, 1, 4)];
+    case 'massageWave': return [0x40 + clamp(cmd.value, 1, 4)];
     case 'underBedLightToggle': return [0x5b, 0x00];
   }
+}
+
+/** Status report from the bed: 9 bytes, head position at [2], feet at [3] (per smartbed-mqtt). */
+export function parseStatus(data: Uint8Array): { head: number; feet: number } | null {
+  if (data.length !== 9) return null;
+  const head = data[2]!, feet = data[3]!;
+  return head <= 100 && feet <= 100 ? { head, feet } : null;
 }
 
 export function bufferFor(cmd: CommandKind): Buffer {

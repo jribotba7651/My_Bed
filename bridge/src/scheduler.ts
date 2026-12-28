@@ -1,6 +1,7 @@
 import cron, { type ScheduledTask } from 'node-cron';
 import pino from 'pino';
-import type { EsphomeBridge } from './esphome.js';
+import type { RampRunner } from './ramp.js';
+import type { BedTransport } from './transport.js';
 import { describe } from './reverie.js';
 import type { ScheduleRecord, ScheduleStore } from './store.js';
 
@@ -9,7 +10,7 @@ const log = pino({ name: 'scheduler' });
 export class Scheduler {
   private tasks = new Map<string, ScheduledTask>();
 
-  constructor(private store: ScheduleStore, private bridge: EsphomeBridge) {}
+  constructor(private store: ScheduleStore, private bed: BedTransport, private ramp: RampRunner) {}
 
   reload(): void {
     this.clear();
@@ -39,7 +40,8 @@ export class Scheduler {
     const task = cron.schedule(expr, async () => {
       try {
         log.info({ id: record.id, name: record.name, command: describe(record.command) }, 'firing schedule');
-        await this.bridge.sendCommand(record.command);
+        await this.bed.send([record.command]);
+        await this.ramp.noteManual(record.command);
         await this.store.markRan(record.id, new Date());
       } catch (err) {
         log.error({ err, id: record.id }, 'schedule run failed');

@@ -1,4 +1,5 @@
 import pino from 'pino';
+import type { BedPosition, BedTransport } from './transport.js';
 // @ts-ignore - the package has no types
 import { Client } from '@2colors/esphome-native-api';
 import {
@@ -18,7 +19,8 @@ export interface EsphomeOptions {
   bedAddress: string; // BLE MAC of the Reverie controller, e.g. "AA:BB:CC:DD:EE:FF"
 }
 
-export class EsphomeBridge {
+export class EsphomeBridge implements BedTransport {
+  readonly name = 'esp32';
   private client: any;
   private connected = false;
 
@@ -47,7 +49,13 @@ export class EsphomeBridge {
     this.client.connect();
   }
 
-  async sendCommand(command: CommandKind): Promise<void> {
+  async send(commands: CommandKind[]): Promise<void> {
+    for (const c of commands) await this.sendCommand(c);
+  }
+
+  async readPosition(): Promise<BedPosition | null> { return null; }
+
+  private async sendCommand(command: CommandKind): Promise<void> {
     if (!this.connected) throw new Error('ESPHome bridge not connected');
     const data = bufferFor(command);
     log.debug({ command, hex: data.toString('hex') }, 'writing BLE command');

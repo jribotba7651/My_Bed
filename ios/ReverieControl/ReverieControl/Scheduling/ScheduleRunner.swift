@@ -6,7 +6,7 @@ import os
 
 @MainActor
 final class ScheduleRunner {
-    nonisolated(unsafe) static let shared = ScheduleRunner()
+    static let shared = ScheduleRunner()
 
     private let log = Logger(subsystem: "com.reverie.ReverieControl", category: "Schedule")
     private let taskIdentifier = "com.reverie.ReverieControl.schedule"
@@ -25,7 +25,25 @@ final class ScheduleRunner {
         }
     }
 
+    /// Call after any change. With a Mac mini it runs the schedules; without one the phone does its best.
+    func schedulesChanged() {
+        guard let bridge = BridgeClient.saved else { scheduleNextBackgroundRefresh(); return }
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: taskIdentifier)
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["reverie.next"])
+        guard let container = modelContainer,
+              let all = try? ModelContext(container).fetch(FetchDescriptor<ScheduleEntry>()) else { return }
+        let remote = all.map {
+            BridgeClient.RemoteSchedule(id: $0.id.uuidString, name: $0.name, hour: $0.hour, minute: $0.minute,
+                                        daysOfWeekMask: $0.daysOfWeekMask, command: $0.command, enabled: $0.enabled)
+        }
+        Task {
+            do { try await bridge.sync(schedules: remote) }
+            catch { log.error("Schedule sync failed: \(error.localizedDescription)") }
+        }
+    }
+
     func scheduleNextBackgroundRefresh() {
+        guard BridgeClient.saved == nil else { return }
         let nextDate = nextScheduleDate() ?? Date().addingTimeInterval(15 * 60)
         let request = BGAppRefreshTaskRequest(identifier: taskIdentifier)
         request.earliestBeginDate = nextDate.addingTimeInterval(-60)
@@ -49,7 +67,7 @@ final class ScheduleRunner {
     }
 
     func runDueSchedules() async {
-        guard let container = modelContainer else { return }
+        guard BridgeClient.saved == nil, let container = modelContainer else { return }
         let context = ModelContext(container)
         let descriptor = FetchDescriptor<ScheduleEntry>(predicate: #Predicate { $0.enabled })
         guard let all = try? context.fetch(descriptor) else { return }

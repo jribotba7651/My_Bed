@@ -13,6 +13,20 @@ enum ReverieProtocol {
     }
 }
 
+/// Position the bed reports about itself: 9 bytes, head at [2], feet at [3] (per smartbed-mqtt).
+struct ReverieStatus: Equatable {
+    let head: Int
+    let feet: Int
+
+    init(head: Int, feet: Int) { self.head = head; self.feet = feet }
+
+    init?(_ data: Data) {
+        let bytes = [UInt8](data)
+        guard bytes.count == 9, bytes[2] <= 100, bytes[3] <= 100 else { return nil }
+        self.init(head: Int(bytes[2]), feet: Int(bytes[3]))
+    }
+}
+
 enum ReverieCommand {
     case flat
     case zeroG
@@ -43,7 +57,7 @@ enum ReverieCommand {
         case .motorStop: return [0xff]
         case .massageHead(let level): return [0x53, min(level, 10)]
         case .massageFoot(let level): return [0x54, min(level, 10)]
-        case .massageWave(let level): return [0x40, max(1, min(level, 4))]
+        case .massageWave(let level): return [0x40 + max(1, min(level, 4))]
         case .underBedLightToggle: return [0x5b, 0x00]
         }
     }
@@ -70,12 +84,12 @@ extension ReverieCommand: Codable, Equatable, Hashable {
         case .antiSnore: self = .antiSnore
         case .recallMemory: self = .recallMemory(value)
         case .programMemory: self = .programMemory(value)
-        case .headMove: self = .headMove(position: UInt8(value))
-        case .feetMove: self = .feetMove(position: UInt8(value))
+        case .headMove: self = .headMove(position: UInt8(clamping: value))
+        case .feetMove: self = .feetMove(position: UInt8(clamping: value))
         case .motorStop: self = .motorStop
-        case .massageHead: self = .massageHead(level: UInt8(value))
-        case .massageFoot: self = .massageFoot(level: UInt8(value))
-        case .massageWave: self = .massageWave(level: UInt8(value))
+        case .massageHead: self = .massageHead(level: UInt8(clamping: value))
+        case .massageFoot: self = .massageFoot(level: UInt8(clamping: value))
+        case .massageWave: self = .massageWave(level: UInt8(clamping: value))
         case .underBedLightToggle: self = .underBedLightToggle
         }
     }

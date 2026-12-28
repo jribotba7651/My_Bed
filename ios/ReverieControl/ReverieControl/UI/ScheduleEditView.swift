@@ -59,7 +59,7 @@ struct ScheduleEditView: View {
                     }
                 }
                 Section("Días") {
-                    DaysSelector(mask: $daysMask)
+                    DayPicker(mask: $daysMask)
                 }
                 Section {
                     Toggle("Activado", isOn: $enabled)
@@ -67,7 +67,8 @@ struct ScheduleEditView: View {
                 if let entry {
                     Section {
                         Button("Borrar", role: .destructive) {
-                            context.delete(entry); try? context.save(); dismiss()
+                            context.delete(entry); try? context.save()
+                            ScheduleRunner.shared.schedulesChanged(); dismiss()
                         }
                     }
                 }
@@ -140,30 +141,7 @@ struct ScheduleEditView: View {
             context.insert(new)
         }
         try? context.save()
-        ScheduleRunner.shared.scheduleNextBackgroundRefresh()
+        ScheduleRunner.shared.schedulesChanged()
         dismiss()
-    }
-}
-
-private struct DaysSelector: View {
-    @Binding var mask: Int
-    var body: some View {
-        HStack {
-            ForEach(1...7, id: \.self) { day in
-                let bit = 1 << (day - 1)
-                let on = (mask & bit) != 0
-                Button(WeekdayMask.name(day)) {
-                    mask = on ? mask & ~bit : mask | bit
-                }
-                .buttonStyle(.bordered)
-                .tint(on ? .accentColor : .secondary)
-                .frame(maxWidth: .infinity)
-            }
-        }
-        HStack {
-            Button("Todos") { mask = WeekdayMask.all }.buttonStyle(.bordered)
-            Button("Lun-Vie") { mask = WeekdayMask.weekdays }.buttonStyle(.bordered)
-            Button("Fin de semana") { mask = WeekdayMask.weekends }.buttonStyle(.bordered)
-        }
     }
 }
